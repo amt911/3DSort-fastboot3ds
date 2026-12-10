@@ -113,6 +113,17 @@ python app.py                                # native window, real SD card
 python app.py --serve --mock --mock-badges   # browser, synthetic data
 ```
 
+On Linux, install the system GTK bindings (Arch: `python-gobject webkit2gtk-4.1`)
+and create the virtual environment with `--system-site-packages`, otherwise
+pywebview cannot find `gi` and fails with "You must have either QT or GTK":
+
+```
+python -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+bash tools/build_save3ds_macos.sh            # builds tools/save3ds/save3ds_fuse
+.venv/bin/python app.py
+```
+
 ### Tests
 
 ```
