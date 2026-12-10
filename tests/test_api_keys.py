@@ -37,6 +37,26 @@ def test_dump_script_dumps_all_needed_files():
     assert "--hash" in txt  # container .sha anchor stays
 
 
+def test_dump_script_boot9_is_optional():
+    """boot9strap exposes M:/boot9.bin and it is still dumped; fastboot3DS may
+    lock the bootrom, and a failed cp would abort the whole GM9 script."""
+    lines = [l.strip() for l in gm9_dump_script().splitlines()]
+    cp = "cp --overwrite --no_cancel M:/boot9.bin 0:/3DSort/boot9.bin"
+    i = lines.index(cp)
+    assert lines[i - 1] == "if exist M:/boot9.bin"
+    assert lines[i + 1] == "else" and lines[i + 2].startswith("echo ")
+    assert lines[i + 3] == "end"
+
+
+def test_dump_script_new_echoes_wrap_for_the_gm9_screen():
+    """GM9 does not wrap long echo text; \\n breaks the line on screen."""
+    txt = gm9_dump_script()
+    for marker in ("M:/boot9.bin not available", "Dumped the keys"):
+        line = next(l for l in txt.splitlines() if marker in l)
+        text = line.split('"')[1]
+        assert all(len(part) <= 32 for part in text.split("\\n"))
+
+
 def test_dump_script_never_reads_the_console_region():
     """$[REGION] comes from SecureInfo, which a CTRTransfer leaves naming the
     PRE-transfer region while the live HOME menu uses the new one. Both saves are

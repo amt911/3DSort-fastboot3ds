@@ -1108,12 +1108,12 @@ if not find 0:/3DSort NULL
 \tmkdir 0:/3DSort
 end
 cp --overwrite --no_cancel 1:/private/movable.sed 0:/3DSort/movable.sed
-# fastboot3DS may lock the bootrom: then M:/boot9.bin is absent and the
-# app takes boot9.bin from ~/3DSort/ on the PC instead
+# boot9strap exposes M:/boot9.bin; fastboot3DS may lock the bootrom, so it can
+# be absent there and the app takes boot9.bin from ~/3DSort/ on the PC instead
 if exist M:/boot9.bin
 \tcp --overwrite --no_cancel M:/boot9.bin 0:/3DSort/boot9.bin
 else
-\techo "M:/boot9.bin not available (bootrom locked). Put a boot9.bin dump in ~/3DSort/ on the PC."
+\techo "M:/boot9.bin not available\\n(bootrom locked).\\nCopy a boot9.bin dump to\\n~/3DSort/ on the PC."
 end
 set FOUND 0
 {dumps}if chk $[FOUND] "0"
@@ -1121,7 +1121,7 @@ set FOUND 0
 \techo "Is this SysNAND, not EmuNAND?"
 \tgoto End
 end
-echo "Dumped the keys and the HOME menu save. Edit the layout in 3DSort on the PC, then run 3DSort_inject."
+echo "Dumped the keys and the\\nHOME menu save. Edit the layout\\nin 3DSort on the PC, then\\nrun 3DSort_inject."
 @End
 """
 
