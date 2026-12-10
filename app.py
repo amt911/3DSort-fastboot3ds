@@ -290,7 +290,9 @@ class Api(LayoutApi, WriteApi):
         if missing:
             return ("Console keys not found (" + ", ".join(missing) + "). Run the "
                     "3DSort_dump script in GodMode9 (already on the SD in "
-                    "gm9/scripts), then Import from SD again.")
+                    "gm9/scripts), then Import from SD again. If GodMode9 cannot "
+                    "read M:/boot9.bin (fastboot3DS), put a boot9.bin dump in "
+                    f"{APP_DIR}.")
         if (self.console is not None and
                 id0_from_movable(Path(self.save3ds.movable).read_bytes())
                 != self.console.id0):
@@ -1106,7 +1108,13 @@ if not find 0:/3DSort NULL
 \tmkdir 0:/3DSort
 end
 cp --overwrite --no_cancel 1:/private/movable.sed 0:/3DSort/movable.sed
-cp --overwrite --no_cancel M:/boot9.bin 0:/3DSort/boot9.bin
+# fastboot3DS may lock the bootrom: then M:/boot9.bin is absent and the
+# app takes boot9.bin from ~/3DSort/ on the PC instead
+if exist M:/boot9.bin
+\tcp --overwrite --no_cancel M:/boot9.bin 0:/3DSort/boot9.bin
+else
+\techo "M:/boot9.bin not available (bootrom locked). Put a boot9.bin dump in ~/3DSort/ on the PC."
+end
 set FOUND 0
 {dumps}if chk $[FOUND] "0"
 \techo "No HOME menu system save was found on this console."
