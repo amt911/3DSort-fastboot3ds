@@ -1113,7 +1113,7 @@ cp --overwrite --no_cancel 1:/private/movable.sed 0:/3DSort/movable.sed
 if exist M:/boot9.bin
 \tcp --overwrite --no_cancel M:/boot9.bin 0:/3DSort/boot9.bin
 else
-\techo "M:/boot9.bin not available\\n(bootrom locked).\\nCopy a boot9.bin dump to\\n~/3DSort/ on the PC."
+\techo "M:/boot9.bin not available\\n(bootrom locked). Dump it in\\nfastboot3DS: Miscellaneous >\\nDump bootroms & OTP. Then copy\\n0:/3ds/boot9.bin to ~/3DSort/\\non the PC."
 end
 set FOUND 0
 {dumps}if chk $[FOUND] "0"
