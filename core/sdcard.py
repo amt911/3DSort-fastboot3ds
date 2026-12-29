@@ -214,5 +214,11 @@ class Save3ds:
 
     @staticmethod
     def nand_container(nand_root: Path, save_id: str) -> Path:
-        """Path of the container inside the synthetic tree (post-import)."""
-        return next((Path(nand_root) / "data").glob(f"*/sysdata/{save_id}/00000000"))
+        """Path of the container inside the synthetic tree (post-import).
+
+        The tree outlives a write and can hold the containers of other consoles
+        (or of this one before its id0 changed): the movable in it names the one
+        save3ds works on. Only the mock tree has no movable."""
+        movable = Path(nand_root) / "private" / "movable.sed"
+        id0 = id0_from_movable(movable.read_bytes()) if movable.exists() else "*"
+        return next((Path(nand_root) / "data").glob(f"{id0}/sysdata/{save_id}/00000000"))

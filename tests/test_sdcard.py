@@ -227,3 +227,22 @@ def test_build_nand_tree_layout(tmp_path):
     assert (nand / "private" / "movable.sed").read_bytes() == movable.read_bytes()
     save = nand / "data" / "ff084737d59d71f775c89e9728d26cd5" / "sysdata" / "0002008f" / "00000000"
     assert save.read_bytes() == b"DISA-fake"
+
+
+def test_nand_container_ignores_other_consoles_in_the_workdir(tmp_path):
+    """The workdir tree outlives a write, so it can hold the container of
+    another console (or of the same one before its id0 changed). Picking the
+    first folder published that stale container as the inject payload: the
+    console got an old layout after every write. Both consoles are checked, so
+    this cannot pass on a lucky directory order."""
+    work, trees = tmp_path / "work", {}
+    for n in (1, 2):
+        movable = tmp_path / f"movable{n}.sed"
+        movable.write_bytes(bytes(0x110) + bytes([n]) * 16 + bytes(0x20))
+        container = tmp_path / f"container{n}.bin"
+        container.write_bytes(b"console-%d" % n)
+        trees[n] = (Save3ds(tmp_path / "x", tmp_path / "b9", movable), container)
+    for n in (1, 2, 1):
+        s, container = trees[n]
+        nand = s.build_nand_tree(work, container, "00020098")
+        assert s.nand_container(nand, "00020098").read_bytes() == b"console-%d" % n

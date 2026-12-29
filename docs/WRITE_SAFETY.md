@@ -20,7 +20,9 @@ legacy restores retain current badges. Do not restore new backups with old apps.
 NAND is changed by the owner through GodMode9, never directly by the desktop app.
 Require a fresh GM9 bin+sha anchor; do not fabricate one. Injection gates check
 payload integrity, original NAND hash and copied bytes, then fix CMAC and emit a
-receipt. HOME boot between dump and inject invalidates the anchor. Keep payload,
+receipt. Those gates cannot tell whether the payload holds the right layout, so
+the app reads the generated container back and compares Launcher.dat before
+publishing it. HOME boot between dump and inject invalidates the anchor. Keep payload,
 marker and inject-script lifecycle consistent. Badge-dependent injection cannot
 be cancelled independently because old NAND positions may overlap written SD data.
 

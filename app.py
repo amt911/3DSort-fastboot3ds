@@ -766,6 +766,16 @@ class Api(LayoutApi, WriteApi):
         sd3.mkdir(parents=True, exist_ok=True)
         payload = sd3 / "homemenu_save_new.bin"
         shutil.copy2(new_container, payload)
+        # Read the published file back: the sha gates of the inject script only
+        # prove it was copied intact, not that it holds the staged layout.
+        check = self.workdir / "launcher_check"
+        if check.exists():
+            shutil.rmtree(check)
+        self.save3ds.nand_extract(
+            save_id, self.save3ds.build_nand_tree(self.workdir, payload, save_id), check)
+        if (check / "Launcher.dat").read_bytes() != ln.serialize():
+            raise RuntimeError("The inject payload does not contain the staged layout. "
+                               "Nothing was written to the card.")
         digest = hashlib.sha256(payload.read_bytes()).digest()
         (sd3 / "homemenu_save_new.bin.sha").write_bytes(digest)
         self._publish_dump_script(destination)
