@@ -114,3 +114,16 @@ def test_new_console_dump_after_injection_is_not_replaced():
     result = api.verify_inject()
     assert next(i for i in result['system'] if i['key'] == 'cart')['pos'] == 70
     assert regional.read_bytes() == fresh.serialize()
+
+
+def test_write_refuses_a_payload_without_the_staged_layout(monkeypatch):
+    """The published container is read back before anything reaches the card: a
+    payload holding another layout must abort the write, not get injected."""
+    api, sd3, regional = setup()
+    api.swap_items('g:0', 'n:0')
+    monkeypatch.setattr(api.save3ds, 'nand_import', lambda *a: None)
+    with pytest.raises(RuntimeError, match='staged layout'):
+        api.write_sd()
+    assert not (sd3 / 'homemenu_save_new.bin').exists()
+    assert api._pending_inject_info() is None
+    assert api._recovery_info() is None
