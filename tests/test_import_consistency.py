@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import pytest
 from app import Api, build_api
+from core.sdcard import id0_from_movable
 
 
 def setup():
@@ -127,3 +128,58 @@ def test_write_refuses_a_payload_without_the_staged_layout(monkeypatch):
     assert not (sd3 / 'homemenu_save_new.bin').exists()
     assert api._pending_inject_info() is None
     assert api._recovery_info() is None
+
+
+def console_card(root, key_byte, with_key):
+    """Synthetic card of the console whose movable KeyY is `key_byte` repeated."""
+    movable = bytes(0x110) + bytes([key_byte]) * 16 + bytes(16)
+    (root / 'Nintendo 3DS' / id0_from_movable(movable) / ('b' * 32) / 'extdata' /
+     '00000000' / '0000008f').mkdir(parents=True)
+    (root / '3DSort').mkdir()
+    (root / '3DSort' / 'boot9.bin').write_bytes(b'9')
+    if with_key:
+        (root / '3DSort' / 'movable.sed').write_bytes(movable)
+    return root
+
+
+def keyed_api(tmp_path):
+    api = build_api(mock=True)
+    api.save3ds.boot9 = api.save3ds.movable = tmp_path / 'missing'
+    return api
+
+
+def test_failed_switch_to_another_console_drops_the_old_grid(tmp_path):
+    api = keyed_api(tmp_path)
+    assert 'error' not in api.set_sd_root(str(console_card(tmp_path / 'a', 1, True)))
+    assert 'error' in api.set_sd_root(str(console_card(tmp_path / 'b', 2, False)))
+    assert api.get_setup_state()['stage'] in ('no_keys', 'stale_keys')
+    assert 'error' in api.get_state()
+
+
+def test_failed_import_of_a_card_swapped_in_place_drops_the_old_grid(tmp_path):
+    api = keyed_api(tmp_path)
+    mount = console_card(tmp_path / 'sd', 1, True)
+    assert 'error' not in api.set_sd_root(str(mount))
+    mount.rename(tmp_path / 'removed')
+    console_card(mount, 2, False)
+    assert 'error' in api.import_sd()
+    assert api.get_setup_state()['stage'] in ('no_keys', 'stale_keys')
+
+
+def test_switch_to_a_card_without_home_data_drops_the_old_grid(tmp_path):
+    api = keyed_api(tmp_path)
+    assert 'error' not in api.set_sd_root(str(console_card(tmp_path / 'a', 1, True)))
+    (tmp_path / 'b' / 'Nintendo 3DS').mkdir(parents=True)
+    with pytest.raises(FileNotFoundError):
+        api.set_sd_root(str(tmp_path / 'b'))
+    assert api.get_setup_state()['stage'] != 'ready'
+
+
+def test_failed_import_of_the_same_console_keeps_staged_edits(tmp_path):
+    api = keyed_api(tmp_path)
+    card = console_card(tmp_path / 'a', 1, True)
+    assert 'error' not in api.set_sd_root(str(card))
+    api.swap_items('g:0', 'g:1')
+    (card / '3DSort' / 'boot9.bin').unlink()
+    assert 'error' in api.import_sd()
+    assert api.staging.staged
