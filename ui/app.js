@@ -779,7 +779,7 @@ function bind() {
     if (!S.staged.length) return toast("Nothing staged");
     refresh("reset_staging").then(r => { if (r) toast("All staged changes discarded. Redo recovers them"); });
   };
-  if ($("importBtn")) $("importBtn").onclick = async () => { if (await refresh("import_sd")) toast("Layout imported from SD"); };
+  if ($("importBtn")) $("importBtn").onclick = async () => { if (await refresh("import_sd")) toast("Layout imported from SD"); else showSetupIfNeeded(); };
   if ($("backupBtn")) $("backupBtn").onclick = async () => { if (await refresh("backup_manual")) toast("Backup saved"); };
   // reuses the wizard screen rather than duplicating it as a modal, so the
   // choice is presented in exactly one place
@@ -909,7 +909,7 @@ function bind() {
     if (root) {
       P.driveMenu = false; P.drives = null;
       const st = await call("set_sd_root", [root]);
-      if (st) { S = st; render(); toast("SD drive: " + root); } else render();
+      if (st) { S = st; render(); toast("SD drive: " + root); } else { render(); showSetupIfNeeded(); }
     } else if (P.driveMenu) { P.driveMenu = false; render(); }
     else {
       const r = await call("list_drives");
@@ -1205,6 +1205,15 @@ async function renderWizard(stage, detail) {
 async function wizAdvance() {
   const setup = await callRaw("get_setup_state") || { stage: "error", detail: "backend unreachable" };
   if (setup.stage === "ready") return enterApp();
+  renderWizard(setup.stage, setup.detail);
+}
+
+// A failed import can leave no layout loaded (the card belongs to another console):
+// show what is missing instead of the grid of the previous console.
+async function showSetupIfNeeded() {
+  const setup = await callRaw("get_setup_state");
+  if (!setup || setup.stage === "ready") return;
+  S = null;  // closing the guide must not bring the old grid back
   renderWizard(setup.stage, setup.detail);
 }
 

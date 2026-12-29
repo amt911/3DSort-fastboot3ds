@@ -86,6 +86,7 @@ class Api(LayoutApi, WriteApi):
         self._region_choices = dict(region_choices or {})
         self._candidates = []
         self.staging = None
+        self._staged_console = None    # (id0, id1, region) the staging was loaded from
         self._names = {}
         self._icons = {}
         self._unknown_holes = {}   # {container: {pos below max with no known owner}}
@@ -140,6 +141,11 @@ class Api(LayoutApi, WriteApi):
             card_error = self._connected_card_error(journal)
             if card_error:
                 return {"error": card_error}
+        # From here on an error leaves the staging as it was, so a retry keeps the
+        # user's edits. Never across consoles: the old grid would pass for the
+        # layout of the new one and hide the "run the dump" screen.
+        if self._console_key() != self._staged_console:
+            self.staging = None
         # script goes to the SD BEFORE requiring keys: the dump itself is what
         # brings boot9/movable/container for the app to read (no manual copy)
         self._publish_dump_script()
@@ -172,6 +178,10 @@ class Api(LayoutApi, WriteApi):
         self._load(ext)
         self._prune_badge_sources()
         return self.get_state()
+
+    def _console_key(self):
+        c = self.console
+        return (c.id0, c.id1, c.region) if c else None
 
     def _load(self, ext: Path):
         raw = (ext / "user" / "SaveData.dat").read_bytes()
@@ -214,6 +224,7 @@ class Api(LayoutApi, WriteApi):
                 self._badge_error = str(exc)   # collection stays visible, card read-only
         self._launcher_baseline = copy.deepcopy({k: st[k] for k in LAUNCHER_KEYS})
         self.staging = Staging(st)
+        self._staged_console = self._console_key()
         # With a launcher, EVERY occupant is known (games by tid+pos; NAND,
         # folders and cart in the Launcher): a hole is a truly free slot (gate 0C).
         # WITHOUT a launcher, holes may have an invisible owner (inferred NAND
@@ -970,6 +981,8 @@ class Api(LayoutApi, WriteApi):
         p = Path(path)
         if not (p / "Nintendo 3DS").is_dir():
             return {"error": f"No 'Nintendo 3DS' folder found in {path}"}
+        if self.sd_root is None or p.resolve() != Path(self.sd_root).resolve():
+            self.staging = None  # find_consoles can raise before import_sd drops it
         self.sd_root = p
         self.console = None
         self._save_settings()
