@@ -440,6 +440,9 @@ class Api(LayoutApi, WriteApi):
             "folderRows": {fid: d["rows"] for fid, d in st["folder_defs"].items()},
             "launcherWritable": self._launcher_writable,
             "launcherError": self._launcher_error,
+            # keys can sit on the card without any dump of the system save (e.g.
+            # a GM9 megascript): the import works but shows the games only
+            "dumpMissing": self._launcher_raw is None and self._launcher_error is None,
             "launcherDirty": self._launcher_dirty(st),
             "pendingInject": self._pending_inject_info(),
             "staged": list(self.staging.staged),

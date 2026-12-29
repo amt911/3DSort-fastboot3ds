@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import app as app_mod
-from app import build_api
+from app import build_api, make_mock_launcher
 
 from test_api_keys import ID0, MOVABLE, real_api
 
@@ -51,3 +51,21 @@ def test_setup_keys_ok_reaches_extract(tmp_path):
     api, _, _ = real_api(tmp_path, **{"3DSort/boot9.bin": BOOT9,
                                       "3DSort/movable.sed": MOVABLE})
     assert api.get_setup_state()["stage"] == "error"
+
+
+def test_state_reports_a_missing_system_save_dump(tmp_path):
+    api = build_api(mock=True, no_launcher=True)
+    assert api.get_state()["dumpMissing"] is True
+    dump = Path(api.sd_root) / "3DSort" / "homemenu_save.bin"
+    dump.parent.mkdir(exist_ok=True)
+    make_mock_launcher(dump)
+    assert api.import_sd()["dumpMissing"] is False
+
+
+def test_unreadable_dump_is_not_reported_as_missing(monkeypatch):
+    api = build_api(mock=True)
+    def fail(*args):
+        raise RuntimeError("CMAC")
+    monkeypatch.setattr(api.save3ds, "nand_extract", fail)
+    state = api.import_sd()
+    assert state["launcherError"] and state["dumpMissing"] is False

@@ -779,7 +779,7 @@ function bind() {
     if (!S.staged.length) return toast("Nothing staged");
     refresh("reset_staging").then(r => { if (r) toast("All staged changes discarded. Redo recovers them"); });
   };
-  if ($("importBtn")) $("importBtn").onclick = async () => { if (await refresh("import_sd")) toast("Layout imported from SD"); else showSetupIfNeeded(); };
+  if ($("importBtn")) $("importBtn").onclick = async () => { if (await refresh("import_sd")) { if (openLayout()) toast("Layout imported from SD"); } else showSetupIfNeeded(); };
   if ($("backupBtn")) $("backupBtn").onclick = async () => { if (await refresh("backup_manual")) toast("Backup saved"); };
   // reuses the wizard screen rather than duplicating it as a modal, so the
   // choice is presented in exactly one place
@@ -909,7 +909,7 @@ function bind() {
     if (root) {
       P.driveMenu = false; P.drives = null;
       const st = await call("set_sd_root", [root]);
-      if (st) { S = st; render(); toast("SD drive: " + root); } else { render(); showSetupIfNeeded(); }
+      if (st) { S = st; openLayout(); toast("SD drive: " + root); } else { render(); showSetupIfNeeded(); }
     } else if (P.driveMenu) { P.driveMenu = false; render(); }
     else {
       const r = await call("list_drives");
@@ -1105,19 +1105,42 @@ function renderGuide(page) {
   $("guideNext").onclick = () => renderGuide(P.guidePage + 1);
   $("guideClose").onclick = () => {
     P.guidePage = 1;
-    if (S) { wizChrome(false); render(); }   // came from the app
+    if (S && dumpScreen) renderWizard("no_dump");
+    else if (S) { wizChrome(false); render(); }   // came from the app
     else wizAdvance();                       // came from the wizard: re-check
   };
 }
 
 // ---- the wizard: doing the setup, one screen per stage ----------------------
-// Only ever shown when the app cannot open. No modes: the stage picks the
-// screen, and each screen owns its own buttons.
+// Shown when the app cannot open, or opens without the system save dump
+// (no_dump). No modes: the stage picks the screen, and each screen owns its
+// own buttons.
+let dumpScreen = false;  // the no_dump screen is up: closing the guide returns to it
 async function renderWizard(stage, detail) {
   const $ = id => document.getElementById(id);
   wizChrome(true, "FIRST-RUN SETUP");
+  dumpScreen = stage === "no_dump";
 
-  if (stage === "no_keys" || stage === "stale_keys") {
+  if (stage === "no_dump") {
+    $("screen").innerHTML = wizCard("Run 3DSort_dump on this console",
+      "The SD card has the console keys, but not its HOME menu save. Without it, 3DSort can only show your games: folder names and system apps are missing.",
+      `<div style="font-size:12.5px;font-weight:800;color:#3d6b12;background:#eef7e2;border:1.5px solid #b7d894;border-radius:8px;padding:10px 12px;line-height:1.5">✓ ${esc(GM9_SCRIPT_ON_CARD)}</div>
+       ${wizSteps(`1. Put the SD card back in the console.<br>
+        2. ${esc(GM9_ENTER)}<br>
+        3. ${esc(GM9_RUN_SCRIPT)} Choose 3DSort_dump.<br>
+        4. Put the SD card back in this PC and press ${esc(BTN_WIZ_VERIFY)} below.`)}`,
+      `${guideLink}<div class="chipbtn" id="wizGamesOnly" style="padding:8px 14px;font-size:12.5px;font-weight:800">Continue with games only</div>
+       <div class="btn primary" id="wizVerify" style="padding:9px 18px;font-size:12.5px;border-radius:9px">${esc(BTN_WIZ_VERIFY)}</div>`);
+    $("wizGamesOnly").onclick = () => { dumpScreen = false; wizChrome(false); render(); };
+    $("wizVerify").onclick = async () => {
+      // the layout is already loaded, so only a new import can see the dump
+      const res = await call("import_sd");
+      if (!res) return showSetupIfNeeded();
+      S = res;
+      if (!openLayout()) toast("No dump found on the card yet");
+    };
+
+  } else if (stage === "no_keys" || stage === "stale_keys") {
     const stale = stage === "stale_keys"
       ? `<div style="font-size:12px;color:var(--red);font-weight:800;background:#fde8ec;border-radius:8px;padding:9px 12px;line-height:1.5">The keys on the card are from an older console state, so they cannot read it. Run 3DSort_dump again to replace them.</div>` : "";
     $("screen").innerHTML = wizCard("Dump your console data",
@@ -1171,7 +1194,7 @@ async function renderWizard(stage, detail) {
           confirm(res.error + "\n\nDiscard them and switch?")) {
         res = await callRaw("set_region", [el.dataset.region, true]);
       }
-      if (res && !res.error) { S = res; wizChrome(false); return render(); }
+      if (res && !res.error) { S = res; return openLayout(); }
       if (res && res.error) return toast(res.error);
       wizAdvance();
     });
@@ -1193,13 +1216,23 @@ async function renderWizard(stage, detail) {
       // missing: an error here used to strand the user on this screen, with the
       // screen that explains the fix one step away.
       const res = await callRaw("set_sd_root", [el.dataset.wizdrive]);
-      if (res && !res.error) { S = res; wizChrome(false); return render(); }
+      if (res && !res.error) { S = res; return openLayout(); }
       wizAdvance();
     });
     $("wizRescan").onclick = () => wizAdvance();
   }
   const g = $("wizGuide");
   if (g) g.onclick = () => renderGuide(1);
+}
+
+// Shows the layout in S, or first the dump screen when the system save is missing.
+// Returns whether the grid is on screen. An interrupted write goes first.
+function openLayout() {
+  if (S.dumpMissing && !S.recovery) { renderWizard("no_dump"); return false; }
+  dumpScreen = false;
+  wizChrome(false);
+  render();
+  return true;
 }
 
 async function wizAdvance() {
@@ -1279,8 +1312,7 @@ async function enterApp() {
   presetLibrary = await call("list_sort_presets") || {presets: [], warning: "Preset library unavailable"};
   S = await call("get_state");
   if (!S) return;
-  wizChrome(false);
-  render();
+  openLayout();
   // --serve is dev/tests: no network on startup there; Settings still checks.
   if (!window.SERVE_MODE) checkUpdates(true);
 }
